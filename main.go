@@ -5,6 +5,7 @@ import (
 	"io"
 	"log"
 	"os"
+	"strings"
 )
 
 func main() {
@@ -14,18 +15,23 @@ func main() {
 	}
 
 	b := make([]byte, 8)
+	line := ""
 	for {
-
 		_, err := f.Read(b)
 		if err != nil {
 			if err == io.EOF {
+				fmt.Printf("read: %s\n", line)
 				if err := f.Close(); err != nil {
 					log.Fatal(err)
 				}
 				return
 			}
 		}
-		fmt.Printf("read: %s\n", b)
+		line += string(b)
+		if len(strings.Split(line, "\n")) > 1 {
+			fmt.Printf("read: %s\n", strings.Split(line, "\n")[0])
+			line = strings.Split(line, "\n")[1]
+		}
 	}
 
 }
