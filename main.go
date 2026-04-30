@@ -17,20 +17,23 @@ func getLinesChannel(f io.ReadCloser) <-chan string {
 		defer close(lineChannel)
 		defer f.Close()
 
-		b := make([]byte, 8)
+		b := make([]byte, 8, 8)
 		for {
-			_, err := f.Read(b)
+			n, err := f.Read(b)
 			if err != nil {
 				if err == io.EOF {
-					lineChannel <- line
+					if len(line) > 0 {
+						lineChannel <- line
+					}
 					break
 				}
 			}
-			line += string(b)
-			if len(strings.Split(line, "\n")) > 1 {
-				lineChannel <- strings.Split(line, "\n")[0]
-				line = strings.Split(line, "\n")[1]
+			line += string(b[:n])
+			parts := strings.Split(line, "\n")
+			for i := range len(parts) - 1 {
+				lineChannel <- parts[i]
 			}
+			line = parts[len(parts)-1]
 		}
 
 	}()
