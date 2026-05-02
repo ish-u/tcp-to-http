@@ -48,7 +48,6 @@ func main() {
 
 	}
 	defer l.Close()
-	defer fmt.Println("Disconnected")
 
 	for {
 		conn, err := l.Accept()
@@ -61,6 +60,8 @@ func main() {
 		for line := range getLinesChannel(conn) {
 			fmt.Printf("%s\n", line)
 		}
+
+		fmt.Println("Disconnected")
 
 	}
 
