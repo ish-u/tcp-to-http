@@ -46,9 +46,9 @@ func parseRequestLine(data []byte) (int, *RequestLine, error) {
 
 	requestLine, err := parseRequestString(string(data[:idx]))
 	if err != nil {
-		return idx, nil, err
+		return 0, nil, err
 	}
-	return idx, requestLine, nil
+	return idx + 2, requestLine, nil
 }
 
 func parseRequestString(rl string) (*RequestLine, error) {
@@ -119,7 +119,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 
 	for request.State != DONE {
 		if readIndex >= len(buf) {
-			newBuf := make([]byte, len(buf)+bufSize, len(buf)+bufSize)
+			newBuf := make([]byte, len(buf)*2)
 			copy(newBuf, buf)
 			buf = newBuf
 		}
@@ -134,17 +134,12 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		}
 		readIndex += n
 
-		parsedBytes, err := request.parse(buf)
+		parsedBytes, err := request.parse(buf[:readIndex])
 		if err != nil {
 			return nil, errors.New("Error Parsing")
 		}
-		if parsedBytes > 0 {
-			newBuf := make([]byte, readIndex-parsedBytes, readIndex-parsedBytes)
-			buf = newBuf
-			readIndex -= parsedBytes
-
-		}
-
+		copy(buf, buf[parsedBytes:])
+		readIndex -= parsedBytes
 	}
 
 	return request, nil
