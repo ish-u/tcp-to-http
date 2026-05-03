@@ -3,13 +3,21 @@ package request
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
-	"log"
 	"strings"
+)
+
+type RequestState int
+
+const (
+	INITIALIZED RequestState = 0
+	DONE        RequestState = 1
 )
 
 type Request struct {
 	RequestLine RequestLine
+	State       RequestState
 }
 
 type RequestLine struct {
@@ -29,18 +37,18 @@ var VALID_METHOD_MAP = map[string]bool{
 	"TRACE":   true,
 }
 
-func parseRequestLine(data []byte) (*RequestLine, error) {
+func parseRequestLine(data []byte) (int, *RequestLine, error) {
+	fmt.Printf("PARSE REQUEST LINE : %s\n", string(data))
 	idx := bytes.Index(data, []byte("\r\n"))
 	if idx == -1 {
-		return nil, errors.New("Cannot find CRLF")
+		return 0, nil, nil
 	}
 
 	requestLine, err := parseRequestString(string(data[:idx]))
 	if err != nil {
-
-		return nil, err
+		return idx, nil, err
 	}
-	return requestLine, nil
+	return idx, requestLine, nil
 }
 
 func parseRequestString(rl string) (*RequestLine, error) {
@@ -81,21 +89,66 @@ func parseRequestString(rl string) (*RequestLine, error) {
 
 }
 
+func (r *Request) parse(data []byte) (int, error) {
+	if r.State != INITIALIZED {
+		return 1, errors.New("Invalid State")
+	}
+
+	n, requestLine, err := parseRequestLine(data)
+	if err != nil {
+		return 1, err
+	}
+
+	if n > 0 {
+		r.State = DONE
+		r.RequestLine = *requestLine
+	}
+
+	return n, nil
+
+}
+
 func RequestFromReader(reader io.Reader) (*Request, error) {
-	req, err := io.ReadAll(reader)
-	if err != nil {
-		log.Fatal("Error reading", err)
-		return nil, err
+	bufSize := 8
+	buf := make([]byte, bufSize, bufSize)
+	readIndex := 0
+
+	request := &Request{
+		State: INITIALIZED,
 	}
 
-	parsedRequestLine, err := parseRequestLine(req)
-	if err != nil {
-		return nil, err
+	for request.State != DONE {
+		if readIndex >= len(buf) {
+			newBuf := make([]byte, len(buf)+bufSize, len(buf)+bufSize)
+			copy(newBuf, buf)
+			buf = newBuf
+		}
+		n, err := reader.Read(buf[readIndex:])
+		if err != nil {
+			if err == io.EOF {
+				request.State = DONE
+				readIndex = len(buf)
+				break
+			}
+			return nil, errors.New("Error Parsing")
+		}
+		readIndex += n
+
+		parsedBytes, err := request.parse(buf)
+		if err != nil {
+			return nil, errors.New("Error Parsing")
+		}
+		if parsedBytes > 0 {
+			newBuf := make([]byte, readIndex-parsedBytes, readIndex-parsedBytes)
+			buf = newBuf
+			readIndex -= parsedBytes
+
+		}
+
 	}
 
-	return &Request{
-		RequestLine: *parsedRequestLine,
-	}, nil
+	return request, nil
+
 }
 
 func main() {
