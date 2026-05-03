@@ -1,8 +1,8 @@
 package request
 
 import (
+	"bytes"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"strings"
@@ -29,7 +29,21 @@ var VALID_METHOD_MAP = map[string]bool{
 	"TRACE":   true,
 }
 
-func parseRequestLine(rl string) (*RequestLine, error) {
+func parseRequestLine(data []byte) (*RequestLine, error) {
+	idx := bytes.Index(data, []byte("\r\n"))
+	if idx == -1 {
+		return nil, errors.New("Cannot find CRLF")
+	}
+
+	requestLine, err := parseRequestString(string(data[:idx]))
+	if err != nil {
+
+		return nil, err
+	}
+	return requestLine, nil
+}
+
+func parseRequestString(rl string) (*RequestLine, error) {
 	requestLineParts := strings.Split(rl, " ")
 	if len(requestLineParts) != 3 {
 		return nil, errors.New("Invalid request line")
@@ -73,15 +87,11 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		log.Fatal("Error reading", err)
 		return nil, err
 	}
-	reqStr := string(req)
 
-	reqParts := strings.Split(reqStr, "\r\n")
-
-	parsedRequestLine, err := parseRequestLine(reqParts[0])
+	parsedRequestLine, err := parseRequestLine(req)
 	if err != nil {
 		return nil, err
 	}
-	fmt.Println(parsedRequestLine)
 
 	return &Request{
 		RequestLine: *parsedRequestLine,
