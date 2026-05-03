@@ -1,45 +1,11 @@
 package main
 
 import (
+	"asdf/tcp_to_http/internal/request"
 	"fmt"
-	"io"
 	"log"
 	"net"
-	"strings"
 )
-
-func getLinesChannel(conn net.Conn) <-chan string {
-	lineChannel := make(chan string)
-	line := ""
-
-	go func() {
-
-		defer close(lineChannel)
-		defer conn.Close()
-
-		b := make([]byte, 8, 8)
-		for {
-			n, err := conn.Read(b)
-			if err != nil {
-				if err == io.EOF {
-					if len(line) > 0 {
-						lineChannel <- line
-					}
-					break
-				}
-			}
-			line += string(b[:n])
-			parts := strings.Split(line, "\n")
-			for i := range len(parts) - 1 {
-				lineChannel <- parts[i]
-			}
-			line = parts[len(parts)-1]
-		}
-
-	}()
-
-	return lineChannel
-}
 
 func main() {
 	l, err := net.Listen("tcp", ":42069")
@@ -57,9 +23,15 @@ func main() {
 
 		}
 
-		for line := range getLinesChannel(conn) {
-			fmt.Printf("%s\n", line)
+		r, err := request.RequestFromReader(conn)
+		if err != nil {
+			log.Fatal("Failed to handle request", err)
+
 		}
+		fmt.Printf("Request line:\n")
+		fmt.Printf("- Method: %s\n", r.RequestLine.Method)
+		fmt.Printf("- Target: %s\n", r.RequestLine.RequestTarget)
+		fmt.Printf("- Version: %s\n", r.RequestLine.HttpVersion)
 
 		fmt.Println("Disconnected")
 
