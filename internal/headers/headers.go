@@ -51,7 +51,12 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	}
 	key = strings.ToLower(key)
 
-	h[key] = strings.TrimSpace(value)
+	if val, ok := h[key]; ok {
+		h[key] = val + ", " + strings.TrimSpace(value)
+	} else {
+		h[key] = strings.TrimSpace(value)
+
+	}
 	return idx + 2, false, nil
 
 }

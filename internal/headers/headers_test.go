@@ -91,4 +91,14 @@ func TestHeadersParse(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, 0, n)
 	assert.False(t, done)
+
+	// Test: Valid Multiple Headers
+	headers = map[string]string{"asdf": "hjkl"}
+	data = []byte("asdf: qwer\r\n\r\n")
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	require.NotNil(t, headers)
+	assert.Equal(t, "hjkl, qwer", headers["asdf"])
+	assert.Equal(t, 12, n)
+	assert.False(t, done)
 }
