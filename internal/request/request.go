@@ -6,18 +6,22 @@ import (
 	"fmt"
 	"io"
 	"strings"
+
+	"asdf/tcp_to_http/internal/headers"
 )
 
 type RequestState int
 
 const (
-	INITIALIZED RequestState = 0
-	DONE        RequestState = 1
+	INITIALIZED     RequestState = 0
+	PARSING_HEADERS RequestState = 1
+	DONE            RequestState = 2
 )
 
 type Request struct {
 	RequestLine RequestLine
 	State       RequestState
+	Headers     headers.Headers
 }
 
 type RequestLine struct {
@@ -38,7 +42,6 @@ var VALID_METHOD_MAP = map[string]bool{
 }
 
 func parseRequestLine(data []byte) (int, *RequestLine, error) {
-	fmt.Printf("PARSE REQUEST LINE : %s\n", string(data))
 	idx := bytes.Index(data, []byte("\r\n"))
 	if idx == -1 {
 		return 0, nil, nil
@@ -90,22 +93,47 @@ func parseRequestString(rl string) (*RequestLine, error) {
 }
 
 func (r *Request) parse(data []byte) (int, error) {
-	if r.State != INITIALIZED {
-		return 1, errors.New("Invalid State")
+	totalBytesParsed := 0
+	for r.State != DONE {
+		n, err := r.parseSingle(data[totalBytesParsed:])
+		if err != nil {
+			return 0, err
+		}
+		if n == 0 {
+			break
+		}
+		totalBytesParsed += n
+
+	}
+	return totalBytesParsed, nil
+}
+
+func (r *Request) parseSingle(data []byte) (int, error) {
+	if r.State == INITIALIZED {
+		n, requestLine, err := parseRequestLine(data)
+		if err != nil {
+			return 0, err
+		}
+
+		if n > 0 {
+			r.State = PARSING_HEADERS
+			r.RequestLine = *requestLine
+		}
+
+		return n, nil
+	} else if r.State == PARSING_HEADERS {
+		n, done, err := r.Headers.Parse(data)
+		if err != nil {
+			return 0, err
+		}
+
+		if done {
+			r.State = DONE
+		}
+		return n, nil
 	}
 
-	n, requestLine, err := parseRequestLine(data)
-	if err != nil {
-		return 1, err
-	}
-
-	if n > 0 {
-		r.State = DONE
-		r.RequestLine = *requestLine
-	}
-
-	return n, nil
-
+	return 0, errors.New("Invalid State")
 }
 
 func RequestFromReader(reader io.Reader) (*Request, error) {
@@ -114,10 +142,12 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 	readIndex := 0
 
 	request := &Request{
-		State: INITIALIZED,
+		State:   INITIALIZED,
+		Headers: headers.NewHeaders(),
 	}
 
 	for request.State != DONE {
+		fmt.Printf("Req - %+v\n", request)
 		if readIndex >= len(buf) {
 			newBuf := make([]byte, len(buf)*2)
 			copy(newBuf, buf)
@@ -130,13 +160,13 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 				readIndex = len(buf)
 				break
 			}
-			return nil, errors.New("Error Parsing")
+			return nil, err
 		}
 		readIndex += n
 
 		parsedBytes, err := request.parse(buf[:readIndex])
 		if err != nil {
-			return nil, errors.New("Error Parsing")
+			return nil, err
 		}
 		copy(buf, buf[parsedBytes:])
 		readIndex -= parsedBytes

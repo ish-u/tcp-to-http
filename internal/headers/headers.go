@@ -16,7 +16,7 @@ func NewHeaders() Headers {
 func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	idx := bytes.Index(data, []byte("\r\n"))
 	if idx == -1 {
-		return 0, false, errors.New("Not enough data")
+		return 0, false, nil
 	}
 	if idx == 0 {
 		return 2, true, nil
