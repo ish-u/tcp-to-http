@@ -5,11 +5,12 @@ import (
 	"log"
 	"net"
 	"strconv"
+	"sync/atomic"
 )
 
 type Server struct {
 	listner   net.Listener
-	isRunning bool
+	isRunning atomic.Bool
 }
 
 func Serve(port int) (*Server, error) {
@@ -22,26 +23,20 @@ func Serve(port int) (*Server, error) {
 	}
 
 	server := &Server{
-		listner:   l,
-		isRunning: true,
+		listner: l,
 	}
 
-	go func(s *Server) {
-		s.listen()
-	}(server)
+	go server.listen()
 
 	return server, nil
 
 }
 
 func (s *Server) Close() error {
-	if !s.isRunning {
-		return errors.New("Server is already closed")
+	s.isRunning.Store(true)
+	if s.listner != nil {
+		s.listner.Close()
 	}
-
-	s.isRunning = false
-
-	s.Close()
 
 	return nil
 }
@@ -50,19 +45,21 @@ func (s *Server) listen() {
 	for {
 		conn, err := s.listner.Accept()
 		if err != nil {
-			log.Fatal(err)
+			if s.isRunning.Load() {
+				return
+			}
+			log.Printf("Error accepting connection: %v", err)
+			continue
 		}
-		go func(c net.Conn) {
-			s.handle(c)
-		}(conn)
+		go s.handle(conn)
 	}
 }
 
 func (s *Server) handle(conn net.Conn) {
+	defer conn.Close()
 	_, err := conn.Write([]byte("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: 13\r\n\r\nHello World!"))
 	if err != nil {
 		log.Fatal("Failed to write to conn")
 	}
-	conn.Close()
-
+	return
 }
