@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 
 	"asdf/tcp_to_http/internal/headers"
@@ -15,13 +16,15 @@ type RequestState int
 const (
 	INITIALIZED     RequestState = 0
 	PARSING_HEADERS RequestState = 1
-	DONE            RequestState = 2
+	PARSING_BODY    RequestState = 2
+	DONE            RequestState = 3
 )
 
 type Request struct {
 	RequestLine RequestLine
 	State       RequestState
 	Headers     headers.Headers
+	Body        []byte
 }
 
 type RequestLine struct {
@@ -128,9 +131,32 @@ func (r *Request) parseSingle(data []byte) (int, error) {
 		}
 
 		if done {
-			r.State = DONE
+			r.State = PARSING_BODY
 		}
 		return n, nil
+	} else if r.State == PARSING_BODY {
+		contentLengthHeaderValue := r.Headers.Get("Content-Length")
+		if len(contentLengthHeaderValue) == 0 {
+			r.State = DONE
+			return 0, nil
+		}
+
+		contentLength, err := strconv.ParseInt(contentLengthHeaderValue, 10, 64)
+		if err != nil {
+			return 0, errors.New("Invalid Content Length type")
+		}
+
+		r.Body = append(r.Body, data...)
+
+		if len(r.Body) > int(contentLength) {
+			return 0, errors.New("Content Length large than specified")
+		}
+		if len(r.Body) == int(contentLength) {
+			r.State = DONE
+		}
+
+		return len(data), nil
+
 	}
 
 	return 0, errors.New("Invalid State")
@@ -158,6 +184,17 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 			if err == io.EOF {
 				request.State = DONE
 				readIndex = len(buf)
+
+				contentLengthHeaderValue := request.Headers.Get("Content-Length")
+				if len(contentLengthHeaderValue) > 0 {
+					contentLength, err := strconv.ParseInt(contentLengthHeaderValue, 10, 64)
+					if err != nil {
+						return nil, errors.New(("Invalid Content Length value type"))
+					}
+					if contentLength != int64(len(request.Body)) {
+						return nil, errors.New("Invalid Content Length - content shorter than specified")
+					}
+				}
 				break
 			}
 			return nil, err

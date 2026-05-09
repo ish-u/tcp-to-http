@@ -61,6 +61,16 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 
 }
 
+func (h Headers) Get(key string) string {
+	key = strings.ToLower(key)
+	if val, ok := h[key]; ok {
+		return val
+	} else {
+		return ""
+	}
+
+}
+
 func main() {
 
 }
