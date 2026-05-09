@@ -147,7 +147,7 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 	}
 
 	for request.State != DONE {
-		fmt.Printf("Req - %+v\n", request)
+		// fmt.Printf("Req - %+v\n", request)
 		if readIndex >= len(buf) {
 			newBuf := make([]byte, len(buf)*2)
 			copy(newBuf, buf)
@@ -170,6 +170,15 @@ func RequestFromReader(reader io.Reader) (*Request, error) {
 		}
 		copy(buf, buf[parsedBytes:])
 		readIndex -= parsedBytes
+	}
+
+	fmt.Printf("Request line:\n")
+	fmt.Printf("- Method: %s\n", request.RequestLine.Method)
+	fmt.Printf("- Target: %s\n", request.RequestLine.RequestTarget)
+	fmt.Printf("- Version: %s\n", request.RequestLine.HttpVersion)
+	fmt.Printf("Headers:\n")
+	for key, value := range request.Headers {
+		fmt.Printf("- %s: %s\n", key, value)
 	}
 
 	return request, nil
