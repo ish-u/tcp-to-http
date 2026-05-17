@@ -60,6 +60,9 @@ func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
 	defaultHeaders := response.GetDefaultHeaders(0)
 	err := response.WriteStatusLine(conn, response.OK)
+	if err != nil {
+		log.Fatal("Failed to write to conn")
+	}
 	err = response.WriteHeaders(conn, defaultHeaders)
 	if err != nil {
 		log.Fatal("Failed to write to conn")
