@@ -4,9 +4,7 @@ import (
 	"asdf/tcp_to_http/internal/request"
 	"asdf/tcp_to_http/internal/response"
 	"bufio"
-	"bytes"
 	"errors"
-	"io"
 	"log"
 	"net"
 	"strconv"
@@ -17,15 +15,8 @@ type HandlerError struct {
 	StatusCode response.StatusCode
 	Message    string
 }
-type Handler func(w io.Writer, req *request.Request) *HandlerError
 
-func (hErr HandlerError) write(w io.Writer) {
-	response.WriteStatusLine(w, hErr.StatusCode)
-	messageBytes := []byte(hErr.Message)
-	defaultHeaders := response.GetDefaultHeaders(len(messageBytes))
-	response.WriteHeaders(w, defaultHeaders)
-	w.Write(messageBytes)
-}
+type Handler func(w *response.Writer, req *request.Request)
 
 type Server struct {
 	listner   net.Listener
@@ -84,21 +75,8 @@ func (s *Server) handle(conn net.Conn, handler Handler) {
 		log.Fatal("Failed to parse request")
 	}
 
-	var handlerBuffer bytes.Buffer
-	handlerError := handler(&handlerBuffer, parsedRequest)
-	if handlerError != nil {
-		handlerError.write(conn)
-		return
-	}
-	defaultHeaders := response.GetDefaultHeaders(handlerBuffer.Len())
-	err = response.WriteStatusLine(conn, response.OK)
-	if err != nil {
-		log.Fatal("Failed to write to conn")
-	}
-	err = response.WriteHeaders(conn, defaultHeaders)
-	if err != nil {
-		log.Fatal("Failed to write to conn")
-	}
-	conn.Write(handlerBuffer.Bytes())
+	writer := response.NewWriter(conn)
+	handler(writer, parsedRequest)
+
 	return
 }

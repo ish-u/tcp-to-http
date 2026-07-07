@@ -1,10 +1,11 @@
 package main
 
 import (
+	"asdf/tcp_to_http/internal/headers"
 	"asdf/tcp_to_http/internal/request"
+	"asdf/tcp_to_http/internal/response"
 	"asdf/tcp_to_http/internal/server"
 	"fmt"
-	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -13,22 +14,69 @@ import (
 
 const port = 42069
 
-func handler(w io.Writer, req *request.Request) *server.HandlerError {
-	print((req.RequestLine.RequestTarget))
+func handler(w *response.Writer, req *request.Request) {
 	switch req.RequestLine.RequestTarget {
 	case "/yourproblem":
-		return &server.HandlerError{
-			StatusCode: 400,
-			Message:    "Your problem is not my problem\n",
-		}
+		responseBody := []byte(`<html>
+  <head>
+    <title>400 Bad Request</title>
+  </head>
+  <body>
+    <h1>Bad Request</h1>
+    <p>Your request honestly kinda sucked.</p>
+  </body>
+</html>`)
+
+		w.WriteStatusLine(response.BAD_REQUEST)
+
+		headers := headers.Headers{}
+		headers.Set("Content-Length", fmt.Sprintf("%d", len(responseBody)))
+		headers.Set("Content-Type", "text/html")
+		w.WriteHeaders(headers)
+
+		w.WriteBody(responseBody)
+		return
 	case "/myproblem":
-		return &server.HandlerError{
-			StatusCode: 500,
-			Message:    "Woopsie, my bad\n",
-		}
+		responseBody := []byte(`<html>
+  <head>
+    <title>500 Internal Server Error</title>
+  </head>
+  <body>
+    <h1>Internal Server Error</h1>
+    <p>Okay, you know what? This one is on me.</p>
+  </body>
+</html>>`)
+
+		w.WriteStatusLine(response.INTERNAL_SERVER_ERROR)
+
+		headers := headers.Headers{}
+		headers.Set("Content-Length", fmt.Sprintf("%d", len(responseBody)))
+		headers.Set("Content-Type", "text/html")
+		w.WriteHeaders(headers)
+
+		w.WriteBody(responseBody)
+		return
 	default:
-		w.Write([]byte(fmt.Sprintf("All good, frfr\n")))
-		return nil
+		responseBody := []byte(`<html>
+  <head>
+    <title>200 OK</title>
+  </head>
+  <body>
+    <h1>Success!</h1>
+    <p>Your request was an absolute banger.</p>
+  </body>
+</html>`)
+
+		w.WriteStatusLine(response.OK)
+
+		headers := headers.Headers{}
+		headers.Set("Content-Length", fmt.Sprintf("%d", len(responseBody)))
+		headers.Set("Content-Type", "text/html")
+		w.WriteHeaders(headers)
+
+		w.WriteBody(responseBody)
+		return
+
 	}
 }
 

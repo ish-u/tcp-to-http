@@ -71,6 +71,11 @@ func (h Headers) Get(key string) string {
 
 }
 
+func (h Headers) Set(key string, newVal string) {
+	key = strings.ToLower(key)
+	h[key] = newVal
+}
+
 func main() {
 
 }
