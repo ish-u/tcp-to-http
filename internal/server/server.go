@@ -6,7 +6,6 @@ import (
 	"bufio"
 	"bytes"
 	"errors"
-	"fmt"
 	"io"
 	"log"
 	"net"
@@ -20,8 +19,17 @@ type HandlerError struct {
 }
 type Handler func(w io.Writer, req *request.Request) *HandlerError
 
+func (hErr HandlerError) write(w io.Writer) {
+	response.WriteStatusLine(w, hErr.StatusCode)
+	messageBytes := []byte(hErr.Message)
+	defaultHeaders := response.GetDefaultHeaders(len(messageBytes))
+	response.WriteHeaders(w, defaultHeaders)
+	w.Write(messageBytes)
+}
+
 type Server struct {
 	listner   net.Listener
+	handler   Handler
 	isRunning atomic.Bool
 }
 
@@ -36,6 +44,7 @@ func Serve(port int, handler Handler) (*Server, error) {
 
 	server := &Server{
 		listner: l,
+		handler: handler,
 	}
 
 	go server.listen(handler)
@@ -78,27 +87,18 @@ func (s *Server) handle(conn net.Conn, handler Handler) {
 	var handlerBuffer bytes.Buffer
 	handlerError := handler(&handlerBuffer, parsedRequest)
 	if handlerError != nil {
-		defaultHeaders := response.GetDefaultHeaders(len(handlerError.Message))
-		err = response.WriteStatusLine(conn, handlerError.StatusCode)
-		if err != nil {
-			log.Fatal("Failed to write to conn")
-		}
-		err = response.WriteHeaders(conn, defaultHeaders)
-		if err != nil {
-			log.Fatal("Failed to write to conn")
-		}
-		conn.Write([]byte(fmt.Sprintf(handlerError.Message)))
-	} else {
-		defaultHeaders := response.GetDefaultHeaders(handlerBuffer.Len())
-		err = response.WriteStatusLine(conn, response.OK)
-		if err != nil {
-			log.Fatal("Failed to write to conn")
-		}
-		err = response.WriteHeaders(conn, defaultHeaders)
-		if err != nil {
-			log.Fatal("Failed to write to conn")
-		}
-		conn.Write(handlerBuffer.Bytes())
+		handlerError.write(conn)
+		return
 	}
+	defaultHeaders := response.GetDefaultHeaders(handlerBuffer.Len())
+	err = response.WriteStatusLine(conn, response.OK)
+	if err != nil {
+		log.Fatal("Failed to write to conn")
+	}
+	err = response.WriteHeaders(conn, defaultHeaders)
+	if err != nil {
+		log.Fatal("Failed to write to conn")
+	}
+	conn.Write(handlerBuffer.Bytes())
 	return
 }
