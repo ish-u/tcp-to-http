@@ -74,6 +74,24 @@ func (w *Writer) WriteChunkedBodyDone() (int, error) {
 
 }
 
+func (w *Writer) WriteTrailers(h headers.Headers) error {
+	chunk_size := []byte(fmt.Sprintf("%x\r\n", 0))
+	_, err := w.io.Write(chunk_size)
+	if err != nil {
+		return err
+	}
+
+	for key, val := range h {
+		_, err := w.io.Write([]byte(fmt.Sprintf("%s: %s\r\n", key, val)))
+		if err != nil {
+			return err
+		}
+	}
+
+	_, err = w.io.Write([]byte("\r\n\r\n"))
+	return nil
+}
+
 type StatusCode int
 
 const (

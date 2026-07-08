@@ -5,6 +5,7 @@ import (
 	"asdf/tcp_to_http/internal/request"
 	"asdf/tcp_to_http/internal/response"
 	"asdf/tcp_to_http/internal/server"
+	"crypto/sha256"
 	"fmt"
 	"log"
 	"net/http"
@@ -57,6 +58,38 @@ func handler(w *response.Writer, req *request.Request) {
 		w.WriteHeaders(headers)
 
 		w.WriteBody(responseBody)
+		return
+	case strings.HasPrefix(req.RequestLine.RequestTarget, "/httpbin/html"):
+		w.WriteStatusLine(response.OK)
+
+		responseHeaders := headers.Headers{}
+		responseHeaders.Set("Content-Type", "text/plain")
+		responseHeaders.Set("Transfer-Encoding", "chunked")
+		responseHeaders.Set("Trailer", "X-Content-SHA256")
+		responseHeaders.Set("Trailer", "X-Content-Length")
+		w.WriteHeaders(responseHeaders)
+
+		res, err := http.Get("https://httpbin.org/html")
+		if err != nil {
+			log.Fatal(err)
+		}
+		body := []byte{}
+		for {
+			chunk := make([]byte, 1024, 1024)
+			n, err := res.Body.Read(chunk)
+
+			if n == 0 || err != nil {
+				fmt.Print(err)
+				break
+			}
+			body = append(body, chunk[:n]...)
+			w.WriteChunkedBody(chunk)
+		}
+
+		trailers := headers.Headers{}
+		trailers.Set("X-Content-SHA256", fmt.Sprintf("%x", sha256.Sum256(body)))
+		trailers.Set("X-Content-Length", fmt.Sprintf("%d", len(body)))
+		w.WriteTrailers(trailers)
 		return
 	case strings.HasPrefix(req.RequestLine.RequestTarget, "/httpbin/"):
 		w.WriteStatusLine(response.OK)
