@@ -116,6 +116,21 @@ func handler(w *response.Writer, req *request.Request) {
 		}
 		w.WriteChunkedBodyDone()
 		return
+	case req.RequestLine.RequestTarget == "/video":
+		responseBody, err := os.ReadFile("./assets/vim.mp4")
+		if err != nil {
+			log.Fatal(err)
+		}
+
+		w.WriteStatusLine(response.OK)
+
+		headers := headers.Headers{}
+		headers.Set("Content-Length", fmt.Sprintf("%d", len(responseBody)))
+		headers.Set("Content-Type", "video/mp4")
+		w.WriteHeaders(headers)
+
+		w.WriteBody(responseBody)
+		return
 	default:
 		responseBody := []byte(`<html>
   <head>
