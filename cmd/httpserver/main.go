@@ -7,16 +7,18 @@ import (
 	"asdf/tcp_to_http/internal/server"
 	"fmt"
 	"log"
+	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 )
 
 const port = 42069
 
 func handler(w *response.Writer, req *request.Request) {
-	switch req.RequestLine.RequestTarget {
-	case "/yourproblem":
+	switch {
+	case req.RequestLine.RequestTarget == "/yourproblem":
 		responseBody := []byte(`<html>
   <head>
     <title>400 Bad Request</title>
@@ -36,7 +38,7 @@ func handler(w *response.Writer, req *request.Request) {
 
 		w.WriteBody(responseBody)
 		return
-	case "/myproblem":
+	case req.RequestLine.RequestTarget == "/myproblem":
 		responseBody := []byte(`<html>
   <head>
     <title>500 Internal Server Error</title>
@@ -55,6 +57,31 @@ func handler(w *response.Writer, req *request.Request) {
 		w.WriteHeaders(headers)
 
 		w.WriteBody(responseBody)
+		return
+	case strings.HasPrefix(req.RequestLine.RequestTarget, "/httpbin/"):
+		w.WriteStatusLine(response.OK)
+
+		headers := headers.Headers{}
+		headers.Set("Content-Type", "text/plain")
+		headers.Set("Transfer-Encoding", "chunked")
+		w.WriteHeaders(headers)
+
+		trimmedPath := strings.TrimPrefix(req.RequestLine.RequestTarget, "/httpbin/")
+		res, err := http.Get("https://httpbin.org/" + trimmedPath)
+		if err != nil {
+			log.Fatal(err)
+		}
+		for {
+			chunk := make([]byte, 1024, 1024)
+			n, err := res.Body.Read(chunk)
+
+			if n == 0 || err != nil {
+				fmt.Print(err)
+				break
+			}
+			w.WriteChunkedBody(chunk)
+		}
+		w.WriteChunkedBodyDone()
 		return
 	default:
 		responseBody := []byte(`<html>
@@ -78,6 +105,7 @@ func handler(w *response.Writer, req *request.Request) {
 		return
 
 	}
+
 }
 
 func main() {

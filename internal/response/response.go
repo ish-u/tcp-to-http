@@ -55,6 +55,25 @@ func (w *Writer) WriteBody(p []byte) (int, error) {
 	return n, err
 }
 
+func (w *Writer) WriteChunkedBody(p []byte) (int, error) {
+	chunk_size := []byte(fmt.Sprintf("%x", len(p)))
+	chunk_size_bytes_written, err := w.io.Write(chunk_size)
+	chunk_size_clrf_written, err := w.io.Write([]byte("\r\n"))
+	chunk_bytes_written, err := w.io.Write(p)
+	chunk_clrf_written, err := w.io.Write([]byte("\r\n"))
+	return chunk_size_bytes_written + chunk_size_clrf_written + chunk_bytes_written + chunk_clrf_written, err
+
+}
+
+func (w *Writer) WriteChunkedBodyDone() (int, error) {
+	chunk_size := []byte(fmt.Sprintf("%x", 0))
+	chunk_size_bytes_written, err := w.io.Write(chunk_size)
+	chunk_size_clrf_written, err := w.io.Write([]byte("\r\n"))
+	chunk_clrf_written, err := w.io.Write([]byte("\r\n"))
+	return chunk_size_bytes_written + chunk_size_clrf_written + chunk_clrf_written, err
+
+}
+
 type StatusCode int
 
 const (
